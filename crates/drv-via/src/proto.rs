@@ -192,6 +192,108 @@ pub fn rgb_to_hs([r, g, b]: [u8; 3]) -> (u8, u8) {
     (((h / 6.0) * 255.0).round() as u8, (s * 255.0).round() as u8)
 }
 
+/* ---------- HID-Deskriptor: welche Reports hat die VIA-Schnittstelle? ---------- */
+
+/// Ein Report auf der Hersteller-Seite. Längen in Bytes, ohne das Report-ID-Byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct VendorReport {
+    pub id: u8,
+    pub input: usize,
+    pub output: usize,
+    pub feature: usize,
+}
+
+/// Liest aus einem HID-Report-Deskriptor alle Reports, die auf `page` liegen (für VIA 0xFF60).
+/// Über USB ist das meist ein Report ohne ID mit 32 Byte rein und raus. Über Bluetooth (BLE-HID)
+/// bekommen alle Reports eine ID, manche Firmwares nehmen dort Feature-Reports.
+pub fn vendor_reports(d: &[u8], page: u16) -> Vec<VendorReport> {
+    #[derive(Clone, Copy, Default)]
+    struct G { page: u32, size: u32, count: u32, id: u8 }
+    let mut g = G::default();
+    let mut stack: Vec<G> = Vec::new();
+    let mut bits: Vec<(u8, [u32; 3])> = Vec::new();
+    let mut i = 0usize;
+    while i < d.len() {
+        let b = d[i];
+        if b == 0xFE {
+            // Langes Item: überspringen.
+            let n = *d.get(i + 1).unwrap_or(&0) as usize;
+            i += 3 + n;
+            continue;
+        }
+        let size = match b & 3 { 3 => 4, n => n as usize };
+        if i + 1 + size > d.len() {
+            break;
+        }
+        let mut v = 0u32;
+        for k in 0..size {
+            v |= (d[i + 1 + k] as u32) << (8 * k);
+        }
+        let (kind, tag) = ((b >> 2) & 3, b >> 4);
+        match (kind, tag) {
+            (1, 0) => g.page = v,
+            (1, 7) => g.size = v,
+            (1, 8) => g.id = v as u8,
+            (1, 9) => g.count = v,
+            (1, 0xA) => stack.push(g),
+            (1, 0xB) => g = stack.pop().unwrap_or(g),
+            (0, t @ (0x8 | 0x9 | 0xB)) if g.page == page as u32 => {
+                let slot = match t { 0x8 => 0, 0x9 => 1, _ => 2 };
+                let e = match bits.iter_mut().find(|(id, _)| *id == g.id) {
+                    Some(e) => e,
+                    None => {
+                        bits.push((g.id, [0; 3]));
+                        bits.last_mut().unwrap()
+                    }
+                };
+                e.1[slot] += g.size * g.count;
+            }
+            _ => {}
+        }
+        i += 1 + size;
+    }
+    let bytes = |n: u32| (n as usize).div_ceil(8);
+    bits.into_iter().map(|(id, [i, o, f])| VendorReport { id, input: bytes(i), output: bytes(o), feature: bytes(f) }).collect()
+}
+
+/// Wie eine Nachricht verschickt wird.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    /// Output-Report schreiben, Antwort als Input-Report lesen (VIA über USB: id 0, 32 Byte).
+    Output { id: u8, len: usize },
+    /// Feature-Report setzen und wieder abholen.
+    Feature { id: u8, len: usize },
+}
+
+pub const USB_DEFAULT: Transport = Transport::Output { id: 0, len: 32 };
+
+/// Reihenfolge der Versuche: erst der USB-Standard, dann was der Deskriptor anbietet.
+pub fn transports(reports: &[VendorReport]) -> Vec<Transport> {
+    let mut out = vec![USB_DEFAULT];
+    for r in reports {
+        if r.output > 0 {
+            out.push(Transport::Output { id: r.id, len: r.output });
+        }
+        if r.feature > 0 {
+            out.push(Transport::Feature { id: r.id, len: r.feature });
+        }
+    }
+    if reports.is_empty() {
+        out.push(Transport::Feature { id: 0, len: 32 });
+    }
+    out.dedup();
+    out
+}
+
+/// Nachricht für einen Transport: [Report-ID, Daten…] auf volle Länge aufgefüllt.
+pub fn frame(t: Transport, q: &[u8]) -> Vec<u8> {
+    let (id, len) = match t { Transport::Output { id, len } | Transport::Feature { id, len } => (id, len) };
+    let mut b = vec![0u8; 1 + len.max(q.len())];
+    b[0] = id;
+    b[1..1 + q.len()].copy_from_slice(q);
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,5 +334,27 @@ mod tests {
         assert_eq!(hs_to_rgb(0, 0), [255, 255, 255]);
         let (h, s) = rgb_to_hs([0, 0, 255]);
         assert_eq!(hs_to_rgb(h, s), [0, 0, 255]);
+    }
+
+    #[test]
+    fn descriptor_usb() {
+        // Typischer QMK-Raw-HID-Deskriptor: Usage Page FF60, Usage 61, 32 Byte rein und raus, keine ID.
+        let d = [0x06, 0x60, 0xFF, 0x09, 0x61, 0xA1, 0x01, 0x09, 0x62, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x95, 0x20, 0x75, 0x08, 0x81, 0x02,
+                 0x09, 0x63, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x95, 0x20, 0x75, 0x08, 0x91, 0x02, 0xC0];
+        let r = vendor_reports(&d, USAGE_PAGE);
+        assert_eq!(r, vec![VendorReport { id: 0, input: 32, output: 32, feature: 0 }]);
+        assert_eq!(transports(&r), vec![USB_DEFAULT]);
+    }
+
+    #[test]
+    fn descriptor_ble_with_id_and_feature() {
+        // Tastatur-Report (Seite 1, ID 1) und Hersteller-Seite mit ID 9: Feature 32 Byte.
+        let d = [0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01, 0x95, 0x08, 0x75, 0x01, 0x81, 0x02, 0xC0,
+                 0x06, 0x60, 0xFF, 0x09, 0x61, 0xA1, 0x01, 0x85, 0x09, 0x95, 0x20, 0x75, 0x08, 0xB1, 0x02, 0xC0];
+        let r = vendor_reports(&d, USAGE_PAGE);
+        assert_eq!(r, vec![VendorReport { id: 9, input: 0, output: 0, feature: 32 }]);
+        assert_eq!(transports(&r), vec![USB_DEFAULT, Transport::Feature { id: 9, len: 32 }]);
+        assert_eq!(frame(Transport::Feature { id: 9, len: 32 }, &[1])[..3], [9, 1, 0]);
+        assert_eq!(frame(USB_DEFAULT, &[1]).len(), 33);
     }
 }
