@@ -51,18 +51,19 @@ impl Probe for AtkProbe {
     }
 
     /// Die Maus hat mehrere HID-Schnittstellen: nimm die auf der Hersteller-Seite, die auf die Akku-Abfrage antwortet.
-    /// Schläft die Maus gerade, nimm trotzdem die erste auf der Hersteller-Seite.
+    /// Schläft die Maus gerade, nimm die erste Hersteller-Schnittstelle, die die Anfrage wenigstens annimmt.
     fn open(&self, api: &HidApi, ifaces: &[&HidInfo]) -> DevResult<Box<dyn Device>> {
         let mut list: Vec<&&HidInfo> = ifaces.iter().collect();
         list.sort_by_key(|d| !proto::VENDOR_PAGES.contains(&d.usage_page()));
         let mut spare: Option<(HidDevice, &HidInfo)> = None;
         for d in list {
             let Ok(h) = d.open_device(api) else { continue };
-            if ask(&h, proto::CMD_BATTERY, 0, 0).is_ok() {
-                return Ok(Box::new(Atk::new(h, d)));
-            }
-            if spare.is_none() && proto::VENDOR_PAGES.contains(&d.usage_page()) {
-                spare = Some((h, *d));
+            match ask(&h, proto::CMD_BATTERY, 0, 0) {
+                Ok(_) => return Ok(Box::new(Atk::new(h, d))),
+                // Keine Antwort, aber Anfrage angenommen: richtige Schnittstelle, Maus schläft nur.
+                Err(DevError::Timeout) if spare.is_none() && proto::VENDOR_PAGES.contains(&d.usage_page()) => spare = Some((h, *d)),
+                // Anfrage abgelehnt ("Unzulässige Funktion"): falsche Schnittstelle, nie als Ersatz nehmen.
+                Err(_) => {}
             }
         }
         match spare {
