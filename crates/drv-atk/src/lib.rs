@@ -146,8 +146,23 @@ impl Atk {
         ask(&self.dev, proto::CMD_READ, addr, len)
     }
 
+    /// Schreiben wie Lesen: erst als Output-Report (darüber antwortet die Maus auch beim Lesen),
+    /// sonst als Feature-Report. Danach zurücklesen, damit nur ein wirklich übernommener Wert als Erfolg gilt.
+    /// Lehnt die Schnittstelle beides ab, ist das kein Trennen: die Maus bleibt verbunden.
     fn set(&self, addr: u8, data: &[u8]) -> DevResult<()> {
-        self.dev.send_feature_report(&proto::write_req(addr, data)).map_err(|e| DevError::Disconnected(e.to_string()))
+        let req = proto::write_req(addr, data);
+        drain(&self.dev);
+        if let Err(out) = self.dev.write(&req) {
+            if let Err(feat) = self.dev.send_feature_report(&req) {
+                return Err(DevError::Unsupported(format!("Die Maus nimmt den Schreibbefehl nicht an (Output: {out}; Feature: {feat})")));
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let back = self.get(addr, data.len() as u8)?;
+        if back[6..6 + data.len()] != *data {
+            return Err(DevError::Protocol("Die Maus hat den Wert nicht übernommen".into()));
+        }
+        Ok(())
     }
 
     fn dpi_value(&self) -> Value {

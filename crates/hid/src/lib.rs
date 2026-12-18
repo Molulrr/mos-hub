@@ -66,6 +66,8 @@ const FULL_EVERY: Duration = Duration::from_secs(120);
 const COALESCE: Duration = Duration::from_millis(140);
 /// Nach so vielen Zeitüberschreitungen in Folge gilt ein Gerät als ruhend.
 const ASLEEP_AFTER: u32 = 2;
+/// Nach so vielen USB-Fehlern in Folge wird das Gerät geschlossen und neu geöffnet.
+const DROP_AFTER_IO_ERRORS: u32 = 3;
 /// Ein Gerät, das sich nicht öffnen ließ, wird erst nach dieser Pause wieder versucht.
 const RETRY_OPEN: Duration = Duration::from_secs(5);
 
@@ -75,6 +77,8 @@ struct Slot {
     group: Option<String>,
     conn: ConnState,
     misses: u32,
+    /// USB-Fehler in Folge. Erst nach mehreren gilt das Gerät als weg (Ausstecken erkennt der Scan sofort).
+    io_errors: u32,
     last_live: Instant,
     last_full: Instant,
     state: State,
@@ -249,7 +253,7 @@ impl Worker {
         };
         (self.emit)(Event::Added { info: dev.info().clone(), caps: dev.capabilities(), state: state.clone(), conn });
         let now = Instant::now();
-        self.slots.insert(id, Slot { dev, group, conn, misses: 0, last_live: now, last_full: now, state });
+        self.slots.insert(id, Slot { dev, group, conn, misses: 0, io_errors: 0, last_live: now, last_full: now, state });
     }
 
     fn poll(&mut self) {
@@ -268,6 +272,7 @@ impl Worker {
                         slot.last_full = Instant::now();
                     }
                     slot.misses = 0;
+                    slot.io_errors = 0;
                     let patch: State = fresh.into_iter().filter(|(k, v)| slot.state.get(k) != Some(v)).collect();
                     slot.state.extend(patch.clone());
                     if slot.conn != ConnState::Connected {
@@ -294,7 +299,17 @@ impl Worker {
                 }
             }
             DevError::Disconnected(msg) => {
-                // Echter USB-Fehler: Gerät schließen. Steckt es noch, öffnet der nächste Scan es neu.
+                // Ein einzelner Fehler (z. B. Empfänger lehnt eine Anfrage ab, Maus schläft) trennt nicht.
+                // Ausstecken erkennt der Scan über die Geräteliste. Erst nach mehreren Fehlern in Folge neu öffnen.
+                slot.io_errors += 1;
+                if slot.io_errors < DROP_AFTER_IO_ERRORS {
+                    warn!("{id}: USB-Fehler {}/{DROP_AFTER_IO_ERRORS} ({msg})", slot.io_errors);
+                    if slot.conn == ConnState::Connected {
+                        slot.conn = ConnState::Asleep;
+                        (self.emit)(Event::Conn { id: id.into(), conn: ConnState::Asleep });
+                    }
+                    return;
+                }
                 warn!("{id}: getrennt ({msg})");
                 let group = slot.group.clone();
                 self.slots.remove(id);
@@ -338,7 +353,7 @@ impl Worker {
         }
         out.push_str("\nOffene Geräte:\n");
         for (id, s) in &self.slots {
-            out.push_str(&format!("  {id}  {:?}  Fehlversuche {}\n", s.conn, s.misses));
+            out.push_str(&format!("  {id}  {:?}  Fehlversuche {}  USB-Fehler {}\n", s.conn, s.misses, s.io_errors));
         }
         out
     }
