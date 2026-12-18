@@ -165,6 +165,11 @@ pub trait Device: Send {
     fn read_live(&mut self) -> DevResult<State>;
     /// Einen Wert schreiben. Gibt die Werte zurück, die sich dadurch geändert haben.
     fn apply(&mut self, key: &str, value: &Value) -> DevResult<State>;
+    /// Nur angezeigt, nicht steuerbar (z. B. Tastatur über Funk). Der Scan prüft solche Geräte
+    /// neu, sobald sich ihre Schnittstellen ändern, falls doch noch ein steuerbarer Weg auftaucht.
+    fn passive(&self) -> bool {
+        false
+    }
 }
 
 /// Ereignisse vom HID-Thread an die App (und weiter an die Oberfläche).

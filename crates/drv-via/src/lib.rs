@@ -151,7 +151,65 @@ impl Probe for ViaProbe {
                 )
             });
         }
-        Err(DevError::Timeout)
+        // Kein Weg antwortet: Die Tastatur hängt über Funk (2,4-GHz-Empfänger oder Bluetooth).
+        // Dann trotzdem anzeigen, nur ohne Einstellungen.
+        let first = ifaces.first().ok_or(DevError::Timeout)?;
+        Ok(Box::new(ViaPassive::new(first)))
+    }
+}
+
+/// Tastatur, deren Firmware über Funk keine VIA-Befehle annimmt. Wird angezeigt, ist aber nicht steuerbar.
+pub struct ViaPassive {
+    info: DeviceInfo,
+    hint: String,
+}
+
+impl ViaPassive {
+    fn new(d: &HidInfo) -> Self {
+        let bt = is_bluetooth(d);
+        let product = d.product_string().unwrap_or("").trim().to_string();
+        let generic = product.is_empty() || ["receiver", "dongle", "wireless", "2.4"].iter().any(|w| product.to_ascii_lowercase().contains(w));
+        let name = if d.vendor_id() == 0x36B0 { "CIDOO QK61 V2".to_string() } else if generic { "Funktastatur".to_string() } else { product.clone() };
+        let link = if bt { "Bluetooth" } else { "2,4-GHz-Empfänger" };
+        log::info!("VIA: {name} über {link} angezeigt, ohne Einstellungen (Empfänger meldet sich als \"{product}\")");
+        ViaPassive {
+            info: DeviceInfo {
+                id: format!("keyboard-{:04x}-{:04x}", d.vendor_id(), d.product_id()),
+                kind: DeviceKind::Keyboard,
+                name,
+                vendor: "CIDOO".into(),
+                model: None,
+                link: format!("{link} · nur Anzeige"),
+                vid: d.vendor_id(),
+                pid: d.product_id(),
+                firmware: None,
+            },
+            hint: format!(
+                "Über {} nimmt die Tastatur keine Einstellungen an. Zum Ändern kurz per Kabel anschließen: Licht, Belegung und Makros bleiben danach auch kabellos gespeichert.",
+                if bt { "Bluetooth" } else { "den 2,4-GHz-Empfänger" }
+            ),
+        }
+    }
+}
+
+impl Device for ViaPassive {
+    fn info(&self) -> &DeviceInfo {
+        &self.info
+    }
+    fn capabilities(&self) -> Vec<Capability> {
+        Vec::new()
+    }
+    fn read_state(&mut self) -> DevResult<State> {
+        Ok(State::from([("hint".to_string(), json!(self.hint))]))
+    }
+    fn read_live(&mut self) -> DevResult<State> {
+        self.read_state()
+    }
+    fn apply(&mut self, key: &str, _value: &Value) -> DevResult<State> {
+        Err(DevError::Unsupported(format!("{key}: nur per Kabel")))
+    }
+    fn passive(&self) -> bool {
+        true
     }
 }
 

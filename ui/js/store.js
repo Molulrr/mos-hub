@@ -39,7 +39,10 @@ export const KIND_ORDER = { mouse: 0, headset: 1, keyboard: 2 };
 export const KIND_LABEL = { mouse: 'Maus', headset: 'Headset', keyboard: 'Tastatur' };
 
 export function deviceList() {
-  return [...store.devices.values()].sort((a, b) => KIND_ORDER[a.info.kind] - KIND_ORDER[b.info.kind]);
+  const all = [...store.devices.values()];
+  // Steckt die Tastatur per Kabel und zusätzlich ihr Empfänger, nur die steuerbare zeigen.
+  const hasLive = (kind) => all.some((d) => d.info.kind === kind && !d.state.hint);
+  return all.filter((d) => !(d.state.hint && hasLive(d.info.kind))).sort((a, b) => KIND_ORDER[a.info.kind] - KIND_ORDER[b.info.kind]);
 }
 
 export async function init() {

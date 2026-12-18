@@ -94,6 +94,12 @@ export function createMock() {
   const listeners = {};
   const emit = (ev, payload) => (listeners[ev] || []).forEach((cb) => cb({ payload }));
   const devices = makeDevices().map((d) => ({ ...d, caps: capsFor(d.info.kind) }));
+  // Demo mit ?funk: Tastatur hängt am 2,4-GHz-Empfänger und lässt sich nur anzeigen.
+  if (typeof location !== 'undefined' && /funk/.test(location.search + location.hash)) {
+    const kb = devices.find((d) => d.info.kind === 'keyboard');
+    Object.assign(kb, { caps: [], state: { hint: 'Über den 2,4-GHz-Empfänger nimmt die Tastatur keine Einstellungen an. Zum Ändern kurz per Kabel anschließen: Licht, Belegung und Makros bleiben danach auch kabellos gespeichert.' } });
+    Object.assign(kb.info, { name: 'CIDOO QK61 V2', link: '2,4-GHz-Empfänger · nur Anzeige', firmware: null });
+  }
   let settings = { version: 1, autostart: true, start_minimized: true, overlay_hotkey: 'Alt+O', low_battery: 20, auto_profiles: true,
     write_mouse: false, write_headset: true, write_keyboard: false, demo_devices: true, auto_update: true, onboarded: true,
     eq_presets: [] };

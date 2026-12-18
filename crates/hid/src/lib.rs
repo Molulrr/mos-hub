@@ -79,6 +79,8 @@ struct Slot {
     misses: u32,
     /// USB-Fehler in Folge. Erst nach mehreren gilt das Gerät als weg (Ausstecken erkennt der Scan sofort).
     io_errors: u32,
+    /// Anzahl HID-Schnittstellen der Gruppe beim Öffnen. Ändert sie sich, wird ein passives Gerät neu geprüft.
+    ifaces: usize,
     last_live: Instant,
     last_full: Instant,
     state: State,
@@ -92,6 +94,8 @@ struct Worker {
     backoff: HashMap<String, Instant>,
     api: Option<HidApi>,
     last_scan: Instant,
+    /// Wurde die HID-Liste schon einmal ins Log geschrieben?
+    listed: bool,
 }
 
 impl Worker {
@@ -104,9 +108,10 @@ impl Worker {
             backoff: HashMap::new(),
             api: None,
             last_scan: Instant::now() - SCAN_EVERY,
+            listed: false,
         };
         for dev in virtuals {
-            w.add(dev, None);
+            w.add(dev, None, 0);
         }
         w
     }
@@ -151,6 +156,10 @@ impl Worker {
         self.pending = keep;
         for (id, key, value, _) in due {
             let Some(slot) = self.slots.get_mut(&id) else { continue };
+            // Passive Geräte (Tastatur über Funk) nehmen nichts an. Profilwerte still verwerfen statt Fehler zu melden.
+            if slot.dev.passive() {
+                continue;
+            }
             match slot.dev.apply(&key, &value) {
                 Ok(patch) => {
                     slot.state.extend(patch.clone());
@@ -208,6 +217,37 @@ impl Worker {
             (self.emit)(Event::Removed { id });
         }
 
+        // Einmal alle Schnittstellen ins Log, damit man sieht, was Windows von jedem Gerät meldet.
+        if !self.listed {
+            self.listed = true;
+            for d in &list {
+                info!(
+                    "HID {:04x}:{:04x} Seite {:04x} Usage {:04x} Interface {} \"{}\" {}",
+                    d.vendor_id(),
+                    d.product_id(),
+                    d.usage_page(),
+                    d.usage(),
+                    d.interface_number(),
+                    d.product_string().unwrap_or(""),
+                    d.path().to_string_lossy().chars().take(60).collect::<String>()
+                );
+            }
+        }
+
+        // Passive Geräte neu prüfen, wenn sich ihre Schnittstellen geändert haben (z. B. Kabel dazu).
+        let count = |g: &str| present.iter().filter(|p| p.as_str() == g).count();
+        let stale: Vec<String> = self
+            .slots
+            .iter()
+            .filter(|(_, s)| s.dev.passive() && s.group.as_deref().is_some_and(|g| count(g) != s.ifaces))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in stale {
+            info!("{id}: Schnittstellen geändert, wird neu geprüft");
+            self.slots.remove(&id);
+            (self.emit)(Event::Removed { id });
+        }
+
         // Neu = passende Gruppe, die wir noch nicht offen haben.
         let mut opened = Vec::new();
         for probe in &self.probes {
@@ -226,7 +266,8 @@ impl Worker {
                     Ok(dev) => {
                         info!("{} erkannt ({group})", dev.info().name);
                         self.backoff.remove(&group);
-                        opened.push((dev, group));
+                        let n = count(&group);
+                        opened.push((dev, group, n));
                     }
                     Err(e) => {
                         info!("{}: {group} noch nicht bereit: {e}", probe.name());
@@ -236,12 +277,12 @@ impl Worker {
             }
         }
         self.api = Some(api);
-        for (dev, group) in opened {
-            self.add(dev, Some(group));
+        for (dev, group, n) in opened {
+            self.add(dev, Some(group), n);
         }
     }
 
-    fn add(&mut self, mut dev: Box<dyn Device>, group: Option<String>) {
+    fn add(&mut self, mut dev: Box<dyn Device>, group: Option<String>, ifaces: usize) {
         let id = dev.info().id.clone();
         let (state, conn) = match dev.read_state() {
             Ok(s) => (s, ConnState::Connected),
@@ -253,7 +294,7 @@ impl Worker {
         };
         (self.emit)(Event::Added { info: dev.info().clone(), caps: dev.capabilities(), state: state.clone(), conn });
         let now = Instant::now();
-        self.slots.insert(id, Slot { dev, group, conn, misses: 0, io_errors: 0, last_live: now, last_full: now, state });
+        self.slots.insert(id, Slot { dev, group, conn, misses: 0, io_errors: 0, ifaces, last_live: now, last_full: now, state });
     }
 
     fn poll(&mut self) {

@@ -28,7 +28,7 @@ function sidebar(route) {
         return h('button', { class: 'dev-btn', 'aria-current': String(current), onClick: () => { store.selected = d.info.id; route.name === 'home' ? render() : go('#/'); } },
           h('span', { class: 'row' }, h('span', { class: 'name' }, d.info.name), h('span', { class: `dot ${d.conn}`, title: d.conn })),
           h('span', { class: 'row sub' }, h('span', {}, KIND_LABEL[d.info.kind]),
-            h('span', {}, d.conn !== 'connected' ? (d.conn === 'asleep' ? 'ruht' : 'getrennt') : bat !== null ? `${bat} %${d.state.charging ? ' · lädt' : ''}` : 'Kabel')),
+            h('span', {}, d.conn !== 'connected' ? (d.conn === 'asleep' ? 'ruht' : 'getrennt') : bat !== null ? `${bat} %${d.state.charging ? ' · lädt' : ''}` : d.state.hint ? (d.info.link.startsWith('Bluetooth') ? 'Bluetooth' : '2,4 GHz') : 'Kabel')),
           h('span', { class: `meter${low ? ' low' : ''}` }, h('span', { style: { width: `${bat ?? 100}%`, background: bat === null ? '#3A3F49' : null } })));
       }) : h('p', { class: 'muted', style: { padding: '0 12px', fontSize: '13px' } }, 'Suche läuft …'))),
     h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' },

@@ -23,6 +23,7 @@ export function product(dev, small = false) {
 function heroStats(dev) {
   const st = dev.state;
   const stat = (l, v, unit = '') => ({ l, v: v ?? '–', unit });
+  if (st.hint) return [stat('Verbindung', dev.info.link.startsWith('Bluetooth') ? 'Bluetooth' : '2,4 GHz'), stat('Einstellungen', 'per Kabel'), stat('Gespeichert', 'in der Tastatur')];
   if (dev.info.kind === 'mouse') {
     const dpi = st.dpi || { stages: [], active: 0 };
     return [stat('Akku', st.battery, '%'), stat(`DPI · Stufe ${dpi.active + 1} von ${dpi.stages.length}`, dpi.stages[dpi.active]?.dpi), stat('Polling-Rate', st.polling, 'Hz')];
@@ -37,6 +38,7 @@ function heroStats(dev) {
 
 function quickActions(dev) {
   const id = dev.info.id, st = dev.state;
+  if (st.hint) return [];
   const tab = (t) => () => go(`#/device/${id}/${encodeURIComponent(t)}`);
   if (dev.info.kind === 'mouse') return [
     ['Nächste DPI-Stufe', () => { const d = structuredClone(st.dpi); d.active = (d.active + 1) % d.stages.length; setValue(id, 'dpi', d); }],
@@ -65,6 +67,7 @@ function statusLine(dev) {
 }
 
 function connNote(dev) {
+  if (dev.state.hint) return h('div', { class: 'note' }, h('div', { class: 'grow' }, h('b', {}, 'Nur Anzeige. '), dev.state.hint));
   if (dev.conn === 'asleep') {
     const what = { mouse: 'Beweg die Maus kurz', headset: 'Schalte das Headset ein oder nimm es von der Basis', keyboard: 'Steck die Tastatur per Kabel an' }[dev.info.kind];
     return h('div', { class: 'note warn' }, h('div', { class: 'grow' }, h('b', {}, 'Das Gerät antwortet gerade nicht. '), `${what}. Die Verbindung bleibt bestehen, es wird nichts getrennt.`));
@@ -98,7 +101,7 @@ function notFoundView() {
     h('p', {}, 'MoS Hub sucht laufend nach deiner Maus, dem Headset und der Tastatur.'),
     h('ol', {},
       h('li', {}, 'Steck den USB-Empfänger der Maus oder die Basisstation des Headsets an.'),
-      h('li', {}, 'Die Tastatur bitte per Kabel anschließen, VIA geht nicht über Funk.'),
+      h('li', {}, 'Die Tastatur per Kabel oder über ihren 2,4-GHz-Empfänger anschließen. Einstellen lässt sie sich nur per Kabel.'),
       h('li', {}, 'Schließ G HUB und ATK HUB. Sonst sprechen zwei Programme mit demselben Gerät.')),
     h('div', { class: 'actions' },
       h('button', { class: 'btn', onClick: () => api.refresh('*') }, 'Erneut suchen'),
@@ -121,15 +124,15 @@ export function deviceView(id, tabName) {
         h('div', { class: 'lede' }, `${dev.info.vendor} · ${dev.info.link}${dev.info.firmware ? ' · ' + dev.info.firmware : ''}`)),
       product(dev, true)),
     connNote(dev) ? h('div', { style: { marginTop: '18px' } }, connNote(dev)) : null,
-    !store.settings[wkey]
+    !dev.caps.length ? null : !store.settings[wkey]
       ? h('div', { class: 'note warn', style: { marginTop: '18px' } },
         h('div', { class: 'grow' }, h('b', {}, 'Nur lesen. '), `Das Schreiben an ${dev.info.kind === 'keyboard' ? 'die Tastatur' : 'die Maus'} ist noch aus, bis wir das Protokoll an deiner Hardware bestätigt haben. Werte werden angezeigt, aber nicht verändert.`),
         h('button', { class: 'btn sm', onClick: async () => {
           if (await confirmDialog('Schreiben erlauben?', 'Änderungen gehen dann direkt in den Speicher des Geräts. Das Protokoll ist für dieses Gerät noch nicht an echter Hardware getestet.', 'Erlauben')) saveSettings({ [wkey]: true });
         } }, 'Schreiben erlauben'))
       : null,
-    h('div', { class: 'tabs', role: 'tablist' }, groups.map((g) => h('button', { role: 'tab', 'aria-selected': String(g === tab), onClick: () => go(`#/device/${id}/${encodeURIComponent(g)}`) }, g))),
-    h('div', { class: 'panel', role: 'tabpanel' }, dev.caps.filter((c) => c.group === tab).map((c) => control(dev, c, locked))),
+    !dev.caps.length ? null : h('div', { class: 'tabs', role: 'tablist' }, groups.map((g) => h('button', { role: 'tab', 'aria-selected': String(g === tab), onClick: () => go(`#/device/${id}/${encodeURIComponent(g)}`) }, g))),
+    !dev.caps.length ? null : h('div', { class: 'panel', role: 'tabpanel' }, dev.caps.filter((c) => c.group === tab).map((c) => control(dev, c, locked))),
   ];
 }
 
