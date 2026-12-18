@@ -1,0 +1,8 @@
+[package]
+name = "mos-win"
+description = "Windows-Schnittstellen ohne Fremdpakete: Audio (Standardgerät, Mikrofon), Monitor (DDC/CI), Xbox (XInput)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

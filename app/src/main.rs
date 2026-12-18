@@ -46,15 +46,47 @@ pub fn toggle_overlay(app: &AppHandle) {
     let _ = w.show();
 }
 
-pub fn register_hotkey(app: &AppHandle, keys: &str) -> Result<(), String> {
-    let gs = app.global_shortcut();
-    let _ = gs.unregister_all();
+fn parse_shortcut(keys: &str) -> Result<Option<Shortcut>, String> {
     let keys = keys.trim();
     if keys.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
-    let sc: Shortcut = keys.parse().map_err(|_| format!("Das Kürzel „{keys}“ kenne ich nicht. Beispiel: Alt+O"))?;
-    gs.register(sc).map_err(|e| format!("Kürzel „{keys}“ ist schon belegt: {e}"))
+    keys.parse().map(Some).map_err(|_| format!("Das Kürzel „{keys}“ kenne ich nicht. Beispiel: Alt+O"))
+}
+
+/// Overlay- und Mikrofon-Kürzel neu registrieren.
+pub fn register_hotkeys(app: &AppHandle, overlay: &str, mic: &str) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    let (o, m) = (parse_shortcut(overlay)?, parse_shortcut(mic)?);
+    if o.is_some() && o == m {
+        return Err("Overlay und Mikrofon brauchen verschiedene Kürzel".into());
+    }
+    for (sc, keys) in [(o, overlay), (m, mic)] {
+        if let Some(sc) = sc {
+            gs.register(sc).map_err(|e| format!("Kürzel „{}“ ist schon belegt: {e}", keys.trim()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Mikrofon stumm schalten oder wieder an. Der Zustand zeigt sich im Tray-Icon (roter Punkt).
+pub fn toggle_mic(app: &AppHandle) {
+    let h = hub(app);
+    let target = h
+        .devices
+        .lock()
+        .unwrap()
+        .values()
+        .find(|d| d.info.kind == mos_core::DeviceKind::Microphone && d.conn != mos_core::ConnState::Disconnected)
+        .map(|d| (d.info.id.clone(), d.state.get("mute").and_then(|v| v.as_bool()).unwrap_or(false)));
+    match target {
+        Some((id, muted)) => {
+            info!("Mikrofon {}", if muted { "an" } else { "stumm" });
+            h.mgr().send(mos_hid::Cmd::Apply { id, key: "mute".into(), value: serde_json::json!(!muted) });
+        }
+        None => warn!("Mikrofon-Kürzel: kein Mikrofon gefunden"),
+    }
 }
 
 pub fn set_autostart(app: &AppHandle, on: bool) {
@@ -137,8 +169,14 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let mic = parse_shortcut(&hub(app).settings.lock().unwrap().mic_hotkey).ok().flatten();
+                    if mic.as_ref() == Some(shortcut) {
+                        toggle_mic(app);
+                    } else {
                         toggle_overlay(app);
                     }
                 })
@@ -172,10 +210,16 @@ fn main() {
             let settings = h.settings.lock().unwrap().clone();
             info!("MoS Hub {} startet", handle.package_info().version);
 
-            let probes: Vec<Box<dyn Probe>> = vec![Box::new(mos_drv_a50::A50Probe), Box::new(mos_drv_atk::AtkProbe), Box::new(mos_drv_via::ViaProbe)];
+            let probes: Vec<Box<dyn Probe>> = vec![
+                Box::new(mos_drv_a50::A50Probe),
+                Box::new(mos_drv_atk::AtkProbe),
+                Box::new(mos_drv_via::ViaProbe),
+                Box::new(mos_drv_ds::DsProbe),
+            ];
+            let discovers = mos_drv_win::discovers();
             let virtuals = if settings.demo_devices { mos_drv_mock::all() } else { Vec::new() };
             let emit_handle = handle.clone();
-            let mgr = HidManager::start(probes, virtuals, move |ev| hub(&emit_handle).on_event(&emit_handle, ev));
+            let mgr = HidManager::start(probes, discovers, virtuals, move |ev| hub(&emit_handle).on_event(&emit_handle, ev));
             let _ = h.mgr.set(mgr);
             // Geräte, die schon vor dem Eintragen des Managers gemeldet wurden, bekommen jetzt ihr Profil.
             let early: Vec<_> = h.devices.lock().unwrap().values().map(|d| (d.info.id.clone(), d.info.kind)).collect();
@@ -184,7 +228,7 @@ fn main() {
             }
 
             tray::create(&handle)?;
-            if let Err(e) = register_hotkey(&handle, &settings.overlay_hotkey) {
+            if let Err(e) = register_hotkeys(&handle, &settings.overlay_hotkey, &settings.mic_hotkey) {
                 warn!("{e}");
             }
             if settings.autostart != handle.autolaunch().is_enabled().unwrap_or(!settings.autostart) {

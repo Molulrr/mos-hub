@@ -25,6 +25,8 @@ mos-drv-atk.workspace = true
 mos-drv-a50.workspace = true
 mos-drv-via.workspace = true
 mos-drv-mock.workspace = true
+mos-drv-ds.workspace = true
+mos-drv-win.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

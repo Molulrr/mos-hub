@@ -28,7 +28,7 @@ function sidebar(route) {
         return h('button', { class: 'dev-btn', 'aria-current': String(current), onClick: () => { store.selected = d.info.id; route.name === 'home' ? render() : go('#/'); } },
           h('span', { class: 'row' }, h('span', { class: 'name' }, d.info.name), h('span', { class: `dot ${d.conn}`, title: d.conn })),
           h('span', { class: 'row sub' }, h('span', {}, KIND_LABEL[d.info.kind]),
-            h('span', {}, d.conn !== 'connected' ? (d.conn === 'asleep' ? 'ruht' : 'getrennt') : bat !== null ? `${bat} %${d.state.charging ? ' · lädt' : ''}` : d.state.hint ? (d.info.link.startsWith('Bluetooth') ? 'Bluetooth' : '2,4 GHz') : 'Kabel')),
+            h('span', {}, d.conn !== 'connected' ? (d.conn === 'asleep' ? 'ruht' : 'getrennt') : bat !== null ? `${bat} %${d.state.charging ? ' · lädt' : ''}` : subLabel(d))),
           h('span', { class: `meter${low ? ' low' : ''}` }, h('span', { style: { width: `${bat ?? 100}%`, background: bat === null ? '#3A3F49' : null } })));
       }) : h('p', { class: 'muted', style: { padding: '0 12px', fontSize: '13px' } }, 'Suche läuft …'))),
     h('nav', { class: 'nav', 'aria-label': 'Hauptmenü' },
@@ -42,6 +42,14 @@ function sidebar(route) {
         h('select', { id: 'profile-select', onChange: (e) => api.activateProfile(e.target.value) },
           store.profiles.map((p) => h('option', { value: p.id, selected: p.id === store.active }, p.name))),
         h('span', { class: 'tag' }, store.settings.auto_profiles ? 'automatisch' : 'manuell'))));
+}
+
+/** Rechte Angabe unter dem Gerätenamen, wenn es keinen Akku gibt. */
+function subLabel(d) {
+  if (d.state.hint) return d.info.link.startsWith('Bluetooth') ? 'Bluetooth' : '2,4 GHz';
+  if (d.info.kind === 'microphone') return d.state.mute ? 'stumm' : 'an';
+  if (d.info.kind === 'monitor') return typeof d.state.brightness === 'number' ? `${d.state.brightness} %` : 'DDC/CI';
+  return 'Kabel';
 }
 
 function updateCard() {

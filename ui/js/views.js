@@ -1,7 +1,7 @@
 // Screens: Start, Gerät, Profile, Einstellungen, Ersteinrichtung.
 import { h, icon, toast, confirmDialog, promptDialog } from './dom.js';
 import { api } from './api.js';
-import { store, deviceList, setValue, saveSettings, notify, checkUpdate, installUpdate, KIND_LABEL } from './store.js';
+import { store, deviceList, setValue, saveSettings, notify, checkUpdate, installUpdate, batteryEta, etaText, KIND_LABEL } from './store.js';
 import { control, EQ_PRESETS } from './controls.js';
 import { EFFECTS } from './mock.js';
 
@@ -11,9 +11,21 @@ const WRITE_KEY = { mouse: 'write_mouse', headset: 'write_headset', keyboard: 'w
 
 export const go = (hash) => { location.hash = hash; };
 
+/* Für Geräte ohne eigenes Produktfoto: schlichte Linienzeichnung, bis ein echtes Foto da ist. */
+const GLYPH = {
+  microphone: '<rect x="44" y="10" width="32" height="56" rx="16"/><path d="M32 50a28 28 0 0 0 56 0M60 78v20M44 100h32"/><path d="M52 26h16M52 36h16M52 46h16" opacity=".5"/>',
+  controller: '<path d="M30 40h60c12 0 18 10 20 24l4 22c2 10-10 16-18 8L84 82H36L24 94c-8 8-20 2-18-8l4-22c2-14 8-24 20-24z"/><path d="M34 58h16M42 50v16"/><circle cx="80" cy="54" r="3"/><circle cx="88" cy="62" r="3"/><path d="M50 40l4-8h12l4 8" opacity=".5"/>',
+  monitor: '<rect x="10" y="18" width="100" height="62" rx="6"/><path d="M48 100h24M60 80v20"/><path d="M22 70h76" opacity=".35"/>',
+};
+
 export function product(dev, small = false) {
   const wide = dev.info.kind === 'keyboard' ? ' wide' : '';
   const box = h('div', { class: `product${small ? ' sm' : ''}${wide}` });
+  if (!IMG[dev.info.kind]) {
+    box.classList.add('glyph');
+    box.innerHTML = `<svg viewBox="0 0 120 110" aria-label="${dev.info.name.replace(/"/g, '')}" role="img">${GLYPH[dev.info.kind] || GLYPH.monitor}</svg>`;
+    return box;
+  }
   const img = h('img', { src: IMG[dev.info.kind], alt: dev.info.name, draggable: 'false' });
   img.addEventListener('error', () => { box.classList.add('missing'); box.replaceChildren(dev.info.name); });
   box.append(img);
@@ -23,14 +35,20 @@ export function product(dev, small = false) {
 function heroStats(dev) {
   const st = dev.state;
   const stat = (l, v, unit = '') => ({ l, v: v ?? '–', unit });
+  const eta = st.charging ? '' : etaText(batteryEta(st.history));
+  const akku = eta ? `Akku · ${eta}` : 'Akku';
+  const optLabel = (key) => dev.caps.find((c) => c.key === key)?.control.options?.find((o) => o.value === st[key])?.label;
+  if (dev.info.kind === 'microphone') return [stat('Mikrofon', st.mute ? 'stumm' : 'an'), stat('Pegel', st.volume, '%'), stat('Ausgabe', optLabel('output'))];
+  if (dev.info.kind === 'controller') return [stat(akku, st.battery, '%'), stat('Verbindung', dev.info.link.split(' · ')[0]), stat('Lichtleiste', st.lightbar ? st.lightbar.toUpperCase() : null)];
+  if (dev.info.kind === 'monitor') return [stat('Helligkeit', st.brightness, '%'), stat('Kontrast', st.contrast, '%'), stat('Steuerung', 'DDC/CI')];
   if (st.hint) return [stat('Verbindung', dev.info.link.startsWith('Bluetooth') ? 'Bluetooth' : '2,4 GHz'), stat('Einstellungen', 'per Kabel'), stat('Gespeichert', 'in der Tastatur')];
   if (dev.info.kind === 'mouse') {
     const dpi = st.dpi || { stages: [], active: 0 };
-    return [stat('Akku', st.battery, '%'), stat(`DPI · Stufe ${dpi.active + 1} von ${dpi.stages.length}`, dpi.stages[dpi.active]?.dpi), stat('Polling-Rate', st.polling, 'Hz')];
+    return [stat(akku, st.battery, '%'), stat(`DPI · Stufe ${dpi.active + 1} von ${dpi.stages.length}`, dpi.stages[dpi.active]?.dpi), stat('Polling-Rate', st.polling, 'Hz')];
   }
   if (dev.info.kind === 'headset') {
     const preset = [...EQ_PRESETS, ...(store.settings.eq_presets || [])].find((p) => st.eq && p.gains.every((g, i) => g === st.eq[i]));
-    return [stat('Akku', st.battery, '%'), stat('Sidetone', st.sidetone, '/ 6'), stat('Equalizer', preset ? preset.name : 'Eigene Kurve')];
+    return [stat(akku, st.battery, '%'), stat('Sidetone', st.sidetone, '/ 6'), stat('Equalizer', preset ? preset.name : 'Eigene Kurve')];
   }
   const used = (st.macros?.list || []).filter((m) => m.length).length;
   return [stat('Lichteffekt', EFFECTS[st.light_effect] ?? st.light_effect), stat('Helligkeit', st.light_brightness, '%'), stat('Makros', used, 'belegt')];
@@ -44,6 +62,17 @@ function quickActions(dev) {
     ['Nächste DPI-Stufe', () => { const d = structuredClone(st.dpi); d.active = (d.active + 1) % d.stages.length; setValue(id, 'dpi', d); }],
     [`Motion Sync ${st.motion_sync ? 'aus' : 'an'}`, () => setValue(id, 'motion_sync', !st.motion_sync)],
     ['Tastenbelegung', tab('Tasten')],
+  ];
+  if (dev.info.kind === 'microphone') return [
+    [st.mute ? 'Mikrofon an' : 'Stumm schalten', () => setValue(id, 'mute', !st.mute)],
+    ['Wiedergabe', tab('Wiedergabe')],
+  ];
+  if (dev.info.kind === 'controller') return dev.caps.some((c) => c.key === 'lightbar')
+    ? [['Lichtleiste aus', () => setValue(id, 'lightbar', '#000000')], ['Lichtleiste blau', () => setValue(id, 'lightbar', '#5B8CFF')]]
+    : [];
+  if (dev.info.kind === 'monitor') return [
+    ['Helligkeit 30 %', () => setValue(id, 'brightness', 30)],
+    ['Helligkeit 80 %', () => setValue(id, 'brightness', 80)],
   ];
   if (dev.info.kind === 'headset') return [
     ['Nächstes EQ-Preset', () => {
@@ -114,8 +143,9 @@ export function deviceView(id, tabName) {
   if (!dev) return notFoundView();
   const groups = [...new Set(dev.caps.map((c) => c.group))];
   const tab = groups.includes(tabName) ? tabName : groups[0];
+  // Mikrofon, Controller und Monitor laufen über Standard-Schnittstellen: dafür gibt es keinen Schreibschutz.
   const wkey = WRITE_KEY[dev.info.kind];
-  const locked = !store.settings[wkey] || dev.conn !== 'connected';
+  const locked = (wkey && !store.settings[wkey]) || dev.conn !== 'connected';
   return [
     h('div', { class: 'dev-head' },
       h('div', {},
@@ -124,7 +154,7 @@ export function deviceView(id, tabName) {
         h('div', { class: 'lede' }, `${dev.info.vendor} · ${dev.info.link}${dev.info.firmware ? ' · ' + dev.info.firmware : ''}`)),
       product(dev, true)),
     connNote(dev) ? h('div', { style: { marginTop: '18px' } }, connNote(dev)) : null,
-    !dev.caps.length ? null : !store.settings[wkey]
+    !dev.caps.length || !wkey ? null : !store.settings[wkey]
       ? h('div', { class: 'note warn', style: { marginTop: '18px' } },
         h('div', { class: 'grow' }, h('b', {}, 'Nur lesen. '), `Das Schreiben an ${dev.info.kind === 'keyboard' ? 'die Tastatur' : 'die Maus'} ist noch aus, bis wir das Protokoll an deiner Hardware bestätigt haben. Werte werden angezeigt, aber nicht verändert.`),
         h('button', { class: 'btn sm', onClick: async () => {
@@ -212,6 +242,8 @@ export function settingsView(section) {
     row('Minimiert starten', 'Beim Autostart nur das Tray-Icon zeigen', sw('start_minimized', 'Minimiert starten')),
     row('Overlay-Kürzel', 'Zum Beispiel Alt+O oder Ctrl+Shift+F9', h('input', { class: 'input mono', value: st.overlay_hotkey, 'aria-label': 'Overlay-Kürzel', style: { width: '200px' },
       onChange: (e) => saveSettings({ overlay_hotkey: e.target.value.trim() }) })),
+    row('Mikrofon-Kürzel', 'Schaltet das Mikrofon stumm und wieder an. Stumm zeigt das Tray-Icon mit rotem Punkt.', h('input', { class: 'input mono', value: st.mic_hotkey || '', 'aria-label': 'Mikrofon-Kürzel', style: { width: '200px' },
+      onChange: (e) => saveSettings({ mic_hotkey: e.target.value.trim() }) })),
     row('Hinweis bei niedrigem Akku', 'Eine Windows-Benachrichtigung, einmal pro Ladung', [
       h('input', { class: 'slider', type: 'range', min: 5, max: 50, step: 5, value: st.low_battery, 'aria-label': 'Akku-Grenze', style: { '--p': `${((st.low_battery - 5) / 45) * 100}%` },
         onInput: (e) => { bat.textContent = `${e.target.value} %`; e.target.style.setProperty('--p', `${((e.target.value - 5) / 45) * 100}%`); },
@@ -222,6 +254,7 @@ export function settingsView(section) {
     row('An das Headset schreiben', 'Protokoll an deiner A50 bestätigt', sw('write_headset', 'An das Headset schreiben')),
     row('An die Maus schreiben', 'Erst einschalten, wenn die Lesewerte stimmen', sw('write_mouse', 'An die Maus schreiben')),
     row('An die Tastatur schreiben', 'Erst einschalten, wenn die Lesewerte stimmen', sw('write_keyboard', 'An die Tastatur schreiben')),
+    row('ASTRO A50 als Standard-Audiogerät', 'Setzt den Game-Kanal der A50 in Windows als Standard, sobald das Headset an ist', sw('a50_default_audio', 'ASTRO A50 als Standard-Audiogerät')),
     row('Demo-Geräte zeigen', 'Für Tests ohne Hardware. Gilt nach einem Neustart der App.', sw('demo_devices', 'Demo-Geräte zeigen')),
 
     h('div', { class: 'section-title', id: 'updates' }, 'Updates'),

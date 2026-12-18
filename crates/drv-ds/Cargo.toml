@@ -1,0 +1,12 @@
+[package]
+name = "mos-drv-ds"
+description = "Treiber PS5 DualSense: Akku und Lichtleiste"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mos-core.workspace = true
+mos-hid.workspace = true
+serde_json.workspace = true
+log.workspace = true

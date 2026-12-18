@@ -1,0 +1,12 @@
+[package]
+name = "mos-drv-win"
+description = "Geräte über Windows: Mikrofon und Audio, Monitore (DDC/CI), Xbox-Controller (XInput)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mos-core.workspace = true
+mos-win.workspace = true
+serde_json.workspace = true
+log.workspace = true

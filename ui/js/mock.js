@@ -49,6 +49,20 @@ export function capsFor(kind) {
     cap('led', 'LED-Helligkeit', 'Licht', { type: 'range', min: 0, max: 100, step: 1, unit: '%' }),
     cap('battery', 'Akku', 'Audio & Mikro', { type: 'battery' }, { writable: false }),
   ];
+  if (kind === 'microphone') return [
+    cap('mute', 'Stumm', 'Mikrofon', { type: 'toggle' }, { hint: 'Globales Kürzel steht in den Einstellungen, Standard: Strg+Umschalt+M.' }),
+    cap('volume', 'Pegel', 'Mikrofon', { type: 'range', min: 0, max: 100, step: 1, unit: '%' }),
+    cap('input', 'Standard-Mikrofon', 'Mikrofon', { type: 'choice', options: [{ value: 'in-fifine', label: 'FIFINE Microphone' }, { value: 'in-a50', label: 'ASTRO A50 Voice' }] }, { hint: 'Gilt für ganz Windows.' }),
+    cap('output', 'Ausgabegerät', 'Wiedergabe', { type: 'choice', options: [{ value: 'out-a50', label: 'ASTRO A50 Game' }, { value: 'out-speaker', label: 'Lautsprecher' }] }, { hint: 'Gilt für ganz Windows. Wird pro Profil gespeichert, also auch pro Spiel.' }),
+  ];
+  if (kind === 'controller') return [
+    cap('battery', 'Akku', 'Controller', { type: 'battery' }, { writable: false }),
+    cap('lightbar', 'Lichtleiste', 'Controller', { type: 'color' }, { verified: false, hint: 'Schwarz schaltet sie aus.' }),
+  ];
+  if (kind === 'monitor') return [
+    cap('brightness', 'Helligkeit', 'Bild', { type: 'range', min: 0, max: 100, step: 1, unit: '%' }, { hint: 'Über DDC/CI, wie im Monitor-Menü. Wird pro Profil gespeichert.' }),
+    cap('contrast', 'Kontrast', 'Bild', { type: 'range', min: 0, max: 100, step: 1, unit: '%' }),
+  ];
   return [
     cap('light_effect', 'Effekt', 'Beleuchtung', { type: 'choice', options: EFFECTS.map((l, i) => ({ value: i, label: l })) }, { verified: false }),
     cap('light_brightness', 'Helligkeit', 'Beleuchtung', { type: 'range', min: 0, max: 100, step: 1, unit: '%' }, { verified: false }),
@@ -87,6 +101,12 @@ function makeDevices() {
       state: { light_effect: 27, light_brightness: 80, light_speed: 50, light_color: '#5B8CFF',
         keymap: { protocol: 12, layers: 4, rows: 5, cols: 14, map: [QK61, L1, blank(), blank()] },
         macros: { count: 16, size: 1024, list: [[{ t: 'text', v: 'gg wp' }, { t: 'tap', v: 0x28 }], [{ t: 'down', v: 0xE0 }, { t: 'tap', v: 0x06 }, { t: 'up', v: 0xE0 }], [], []] } } },
+    { info: { id: 'microphone', kind: 'microphone', name: 'FIFINE Microphone', vendor: 'FIFINE', link: 'USB · Windows-Audio', vid: 0, pid: 0, firmware: null },
+      conn: 'connected', state: { mute: false, volume: 72, input: 'in-fifine', output: 'out-a50' } },
+    { info: { id: 'controller-054c-0ce6', kind: 'controller', name: 'DualSense', vendor: 'Sony', link: 'Bluetooth', vid: 0x054C, pid: 0x0CE6, firmware: null },
+      conn: 'connected', state: { battery: 65, charging: false, lightbar: '#5B8CFF', history: Array.from({ length: 19 }, (_, i) => [Date.now() - (18 - i) * 600000, 80 - Math.round(i * 15 / 18)]) } },
+    { info: { id: 'monitor-0', kind: 'monitor', name: 'Monitor 1', vendor: 'Monitor', link: 'DDC/CI', vid: 0, pid: 0, firmware: null },
+      conn: 'connected', state: { brightness: 70, contrast: 50 } },
   ];
 }
 
@@ -101,7 +121,7 @@ export function createMock() {
     Object.assign(kb.info, { name: 'CIDOO QK61 V2', link: '2,4-GHz-Empfänger · nur Anzeige', firmware: null });
   }
   let settings = { version: 1, autostart: true, start_minimized: true, overlay_hotkey: 'Alt+O', low_battery: 20, auto_profiles: true,
-    write_mouse: false, write_headset: true, write_keyboard: false, demo_devices: true, auto_update: true, onboarded: true,
+    write_mouse: false, write_headset: true, write_keyboard: false, demo_devices: true, auto_update: true, a50_default_audio: true, mic_hotkey: 'Ctrl+Shift+M', onboarded: true,
     eq_presets: [] };
   let profiles = [
     { id: 'default', name: 'Standard', exe: null, values: {} },

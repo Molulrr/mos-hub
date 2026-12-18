@@ -29,6 +29,10 @@ pub struct Settings {
     pub demo_devices: bool,
     /// Beim Start und alle 6 Stunden auf GitHub nach einer neuen Version sehen.
     pub auto_update: bool,
+    /// ASTRO A50 als Windows-Standardgerät setzen, sobald die Basisstation da ist.
+    pub a50_default_audio: bool,
+    /// Globales Kürzel: Mikrofon stumm schalten und wieder an.
+    pub mic_hotkey: String,
     pub onboarded: bool,
     pub eq_presets: Vec<EqPreset>,
 }
@@ -47,6 +51,8 @@ impl Default for Settings {
             write_keyboard: false,
             demo_devices: false,
             auto_update: true,
+            a50_default_audio: true,
+            mic_hotkey: "Ctrl+Shift+M".into(),
             onboarded: false,
             eq_presets: Vec::new(),
         }
@@ -59,6 +65,8 @@ impl Settings {
             crate::DeviceKind::Mouse => self.write_mouse,
             crate::DeviceKind::Headset => self.write_headset,
             crate::DeviceKind::Keyboard => self.write_keyboard,
+            // Laufen über Standard-Schnittstellen von Windows bzw. ein gut dokumentiertes Protokoll.
+            crate::DeviceKind::Microphone | crate::DeviceKind::Controller | crate::DeviceKind::Monitor => true,
         }
     }
 }

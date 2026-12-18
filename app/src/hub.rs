@@ -40,7 +40,7 @@ pub struct Hub {
     pub devices: Mutex<BTreeMap<String, DeviceView>>,
     pub settings: Mutex<Settings>,
     pub profiles: Mutex<ProfileStore>,
-    history: Mutex<BTreeMap<String, Vec<(i64, u8)>>>,
+    pub history: Mutex<BTreeMap<String, Vec<(i64, u8)>>>,
     notified: Mutex<HashSet<String>>,
     /// Vom Nutzer gewähltes Profil und (falls automatisch gewechselt) das Spiel, das den Wechsel ausgelöst hat.
     pub manual: Mutex<String>,
@@ -165,6 +165,9 @@ impl Hub {
                 let view = DeviceView { info: info.clone(), caps: caps.clone(), state: state.clone(), conn: *conn };
                 self.devices.lock().unwrap().insert(info.id.clone(), view);
                 self.apply_profile_to(&info.id, info.kind);
+                if info.kind == DeviceKind::Headset && *conn == ConnState::Connected {
+                    self.a50_default_audio();
+                }
                 extra = self.track_battery(app, &info.id, &info.name, state);
             }
             Event::State { id, patch } => {
@@ -177,8 +180,13 @@ impl Hub {
                 extra = self.track_battery(app, id, &name, patch);
             }
             Event::Conn { id, conn } => {
+                let mut was_headset_waking = false;
                 if let Some(v) = self.devices.lock().unwrap().get_mut(id) {
+                    was_headset_waking = v.info.kind == DeviceKind::Headset && v.conn != ConnState::Connected && *conn == ConnState::Connected;
                     v.conn = *conn;
+                }
+                if was_headset_waking {
+                    self.a50_default_audio();
                 }
             }
             Event::Removed { id } => {
@@ -195,6 +203,18 @@ impl Hub {
         if !matches!(ev, Event::Error { .. }) {
             crate::tray::refresh_tooltip(app);
         }
+    }
+
+    /// ASTRO A50 als Windows-Standardgerät setzen (Einstellung „A50 automatisch als Standard“).
+    /// Läuft in einem eigenen Thread, damit der HID-Thread nicht wartet.
+    fn a50_default_audio(&self) {
+        if !self.settings.lock().unwrap().a50_default_audio {
+            return;
+        }
+        std::thread::spawn(|| match mos_drv_win::mic::set_a50_default() {
+            Ok(msg) => info!("Audio: {msg}"),
+            Err(e) => warn!("Audio: A50 nicht als Standard gesetzt: {e}"),
+        });
     }
 
     /// Akkuverlauf führen und bei niedrigem Akku einmal pro Ladung melden.

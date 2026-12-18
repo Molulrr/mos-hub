@@ -11,7 +11,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 type R<T> = Result<T, String>;
 
 /// Diese Werte leben im Speicher der Tastatur, nicht im Profil.
-const NOT_IN_PROFILE: [&str; 2] = ["keymap", "macros"];
+/// Werte, die nicht ins Profil gehören: Belegung und Makros liegen in der Tastatur, Stumm und Mikrofon-Wahl gelten immer.
+const NOT_IN_PROFILE: [&str; 5] = ["keymap", "macros", "mute", "input", "volume"];
 
 #[tauri::command]
 pub fn snapshot(app: AppHandle, hub: State<'_, Hub>) -> Snapshot {
@@ -54,8 +55,8 @@ pub fn refresh(hub: State<'_, Hub>, id: String) {
 #[tauri::command]
 pub fn save_settings(app: AppHandle, hub: State<'_, Hub>, settings: Settings) -> R<Settings> {
     let old = hub.settings.lock().unwrap().clone();
-    if settings.overlay_hotkey != old.overlay_hotkey {
-        crate::register_hotkey(&app, &settings.overlay_hotkey)?;
+    if settings.overlay_hotkey != old.overlay_hotkey || settings.mic_hotkey != old.mic_hotkey {
+        crate::register_hotkeys(&app, &settings.overlay_hotkey, &settings.mic_hotkey)?;
     }
     if settings.autostart != old.autostart {
         crate::set_autostart(&app, settings.autostart);

@@ -4,7 +4,7 @@ pub use hidapi;
 
 use hidapi::{DeviceInfo as HidInfo, HidApi, HidDevice};
 use log::{info, warn};
-use mos_core::{ConnState, DevError, DevResult, Device, Event, State};
+use mos_core::{ConnState, DevError, DevResult, Device, Discover, Event, State};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -34,14 +34,14 @@ pub struct Manager {
 
 impl Manager {
     /// Startet den HID-Thread. `virtuals` sind Demo-Geräte ohne Hardware.
-    pub fn start<F>(probes: Vec<Box<dyn Probe>>, virtuals: Vec<Box<dyn Device>>, emit: F) -> Manager
+    pub fn start<F>(probes: Vec<Box<dyn Probe>>, discovers: Vec<Box<dyn Discover>>, virtuals: Vec<Box<dyn Device>>, emit: F) -> Manager
     where
         F: Fn(Event) + Send + 'static,
     {
         let (tx, rx) = mpsc::channel();
         thread::Builder::new()
             .name("mos-hid".into())
-            .spawn(move || Worker::new(probes, virtuals, Box::new(emit)).run(rx))
+            .spawn(move || Worker::new(probes, discovers, virtuals, Box::new(emit)).run(rx))
             .expect("HID-Thread konnte nicht starten");
         Manager { tx }
     }
@@ -60,12 +60,16 @@ impl Manager {
 
 /// Zeitpunkte des Takts.
 const SCAN_EVERY: Duration = Duration::from_millis(1500);
+/// Geräte ohne HID (Audio, Monitore, Xbox) seltener suchen: das Abfragen kostet mehr.
+const DISCOVER_EVERY: Duration = Duration::from_secs(5);
 const LIVE_EVERY: Duration = Duration::from_secs(5);
 const FULL_EVERY: Duration = Duration::from_secs(120);
 /// Schreibvorgänge warten so lange auf weitere Änderungen am selben Wert (Slider ziehen = 1 Schreibvorgang).
 const COALESCE: Duration = Duration::from_millis(140);
 /// Nach so vielen Zeitüberschreitungen in Folge gilt ein Gerät als ruhend.
 const ASLEEP_AFTER: u32 = 2;
+/// Gruppen-Präfix für Geräte, die nicht über HID gefunden werden.
+const DISCOVERED: &str = "x:";
 /// Nach so vielen USB-Fehlern in Folge wird das Gerät geschlossen und neu geöffnet.
 const DROP_AFTER_IO_ERRORS: u32 = 3;
 /// Ein Gerät, das sich nicht öffnen ließ, wird erst nach dieser Pause wieder versucht.
@@ -88,6 +92,8 @@ struct Slot {
 
 struct Worker {
     probes: Vec<Box<dyn Probe>>,
+    discovers: Vec<Box<dyn Discover>>,
+    last_discover: Instant,
     emit: Box<dyn Fn(Event) + Send>,
     slots: BTreeMap<String, Slot>,
     pending: Vec<(String, String, Value, Instant)>,
@@ -99,9 +105,11 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(probes: Vec<Box<dyn Probe>>, virtuals: Vec<Box<dyn Device>>, emit: Box<dyn Fn(Event) + Send>) -> Self {
+    fn new(probes: Vec<Box<dyn Probe>>, discovers: Vec<Box<dyn Discover>>, virtuals: Vec<Box<dyn Device>>, emit: Box<dyn Fn(Event) + Send>) -> Self {
         let mut w = Worker {
             probes,
+            discovers,
+            last_discover: Instant::now() - DISCOVER_EVERY,
             emit,
             slots: BTreeMap::new(),
             pending: Vec::new(),
@@ -131,6 +139,10 @@ impl Worker {
             if self.last_scan.elapsed() >= SCAN_EVERY {
                 self.scan();
                 self.last_scan = Instant::now();
+            }
+            if self.last_discover.elapsed() >= DISCOVER_EVERY {
+                self.discover();
+                self.last_discover = Instant::now();
             }
             self.poll();
         }
@@ -208,7 +220,7 @@ impl Worker {
         let gone: Vec<String> = self
             .slots
             .iter()
-            .filter(|(_, s)| s.group.as_ref().is_some_and(|g| !present.contains(g)))
+            .filter(|(_, s)| s.group.as_ref().is_some_and(|g| !g.starts_with(DISCOVERED) && !present.contains(g)))
             .map(|(id, _)| id.clone())
             .collect();
         for id in gone {
@@ -279,6 +291,49 @@ impl Worker {
         self.api = Some(api);
         for (dev, group, n) in opened {
             self.add(dev, Some(group), n);
+        }
+    }
+
+    /// Geräte ohne HID: neue öffnen, verschwundene melden. Ihre Gruppe beginnt mit "x:".
+    fn discover(&mut self) {
+        let mut found: Vec<String> = Vec::new();
+        let mut opened = Vec::new();
+        for d in self.discovers.iter_mut() {
+            for key in d.scan() {
+                let group = format!("{DISCOVERED}{key}");
+                found.push(group.clone());
+                if self.slots.values().any(|s| s.group.as_deref() == Some(group.as_str())) {
+                    continue;
+                }
+                if self.backoff.get(&group).is_some_and(|t| t.elapsed() < RETRY_OPEN) {
+                    continue;
+                }
+                match d.open(&key) {
+                    Ok(dev) => {
+                        info!("{} erkannt ({key})", dev.info().name);
+                        self.backoff.remove(&group);
+                        opened.push((dev, group));
+                    }
+                    Err(e) => {
+                        info!("{}: {key} noch nicht bereit: {e}", d.name());
+                        self.backoff.insert(group, Instant::now());
+                    }
+                }
+            }
+        }
+        let gone: Vec<String> = self
+            .slots
+            .iter()
+            .filter(|(_, s)| s.group.as_ref().is_some_and(|g| g.starts_with(DISCOVERED) && !found.contains(g)))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in gone {
+            info!("{id} nicht mehr da");
+            self.slots.remove(&id);
+            (self.emit)(Event::Removed { id });
+        }
+        for (dev, group) in opened {
+            self.add(dev, Some(group), 0);
         }
     }
 

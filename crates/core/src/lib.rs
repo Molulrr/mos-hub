@@ -18,6 +18,9 @@ pub enum DeviceKind {
     Mouse,
     Headset,
     Keyboard,
+    Microphone,
+    Controller,
+    Monitor,
 }
 
 impl DeviceKind {
@@ -26,6 +29,9 @@ impl DeviceKind {
             DeviceKind::Mouse => "mouse",
             DeviceKind::Headset => "headset",
             DeviceKind::Keyboard => "keyboard",
+            DeviceKind::Microphone => "microphone",
+            DeviceKind::Controller => "controller",
+            DeviceKind::Monitor => "monitor",
         }
     }
     pub fn label(self) -> &'static str {
@@ -33,6 +39,9 @@ impl DeviceKind {
             DeviceKind::Mouse => "Maus",
             DeviceKind::Headset => "Headset",
             DeviceKind::Keyboard => "Tastatur",
+            DeviceKind::Microphone => "Mikrofon",
+            DeviceKind::Controller => "Controller",
+            DeviceKind::Monitor => "Monitor",
         }
     }
 }
@@ -169,6 +178,38 @@ pub trait Device: Send {
     /// neu, sobald sich ihre Schnittstellen ändern, falls doch noch ein steuerbarer Weg auftaucht.
     fn passive(&self) -> bool {
         false
+    }
+}
+
+/// Geräte, die nicht über HID gefunden werden (Windows-Audio, Monitore über DDC/CI, Xbox über XInput).
+/// Der HID-Thread fragt `scan` alle paar Sekunden ab und öffnet neue Einträge mit `open`.
+pub trait Discover: Send {
+    fn name(&self) -> &'static str;
+    /// Schlüssel aller Geräte, die gerade da sind. Ändert sich ein Schlüssel, wird das Gerät neu geöffnet.
+    fn scan(&mut self) -> Vec<String>;
+    fn open(&mut self, key: &str) -> DevResult<Box<dyn Device>>;
+}
+
+/// Restlaufzeit in Stunden aus dem Akkuverlauf (Zeit in ms, Prozent).
+/// Nimmt nur den Abschnitt seit dem letzten Laden. Braucht mindestens 30 Minuten und 3 % Abfall.
+pub fn battery_eta(hist: &[(i64, u8)], now: i64) -> Option<f64> {
+    let start = hist.windows(2).rposition(|w| w[1].1 > w[0].1).map(|i| i + 1).unwrap_or(0);
+    let seg = &hist[start..];
+    let (&(t0, p0), &(t1, p1)) = (seg.first()?, seg.last()?);
+    let hours = (t1 - t0) as f64 / 3_600_000.0;
+    if hours < 0.5 || p0 < p1 + 3 || now - t1 > 6 * 3_600_000 {
+        return None;
+    }
+    let per_hour = (p0 - p1) as f64 / hours;
+    Some(p1 as f64 / per_hour)
+}
+
+/// "etwa 6 Std." oder "etwa 40 Min."
+pub fn eta_text(hours: f64) -> String {
+    if hours >= 1.5 {
+        format!("noch etwa {} Std.", hours.round() as u64)
+    } else {
+        format!("noch etwa {} Min.", ((hours * 60.0 / 10.0).round() as u64 * 10).max(10))
     }
 }
 

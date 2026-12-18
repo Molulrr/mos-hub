@@ -113,6 +113,9 @@ a:hover { color: var(--text); }
 .stage .floor { width: 440px; max-width: 80%; height: 28px; margin-top: -6px; border-radius: 50%; border-bottom: 1px solid var(--line-2); }
 .product { width: 520px; max-width: 100%; height: 280px; display: flex; align-items: center; justify-content: center; }
 .product img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 30px 40px rgba(0,0,0,.55)); animation: rise 500ms var(--ease) both; }
+.product.glyph svg { width: 62%; height: 82%; fill: none; stroke: #C3C8D1; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 20px 30px rgba(0,0,0,.5)); animation: rise 500ms var(--ease) both; }
+.product.glyph circle { fill: #C3C8D1; stroke: none; }
+.product.sm.glyph svg { width: 70%; }
 .product.missing { background: var(--panel); border-radius: var(--r-l); color: var(--muted); font-size: 13px; }
 .product.sm { width: 220px; height: 130px; }
 .product.wide { width: 720px; height: 300px; }

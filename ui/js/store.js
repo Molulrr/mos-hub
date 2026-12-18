@@ -35,8 +35,25 @@ export function holdRender(on) {
   if (!busy && pending) notify();
 }
 
-export const KIND_ORDER = { mouse: 0, headset: 1, keyboard: 2 };
-export const KIND_LABEL = { mouse: 'Maus', headset: 'Headset', keyboard: 'Tastatur' };
+export const KIND_ORDER = { mouse: 0, headset: 1, keyboard: 2, microphone: 3, controller: 4, monitor: 5 };
+export const KIND_LABEL = { mouse: 'Maus', headset: 'Headset', keyboard: 'Tastatur', microphone: 'Mikrofon', controller: 'Controller', monitor: 'Monitor' };
+
+/** Restlaufzeit in Stunden aus dem Akkuverlauf [[ms, %], …]. Gleiche Regel wie in Rust (mos_core::battery_eta). */
+export function batteryEta(hist, now = Date.now()) {
+  if (!Array.isArray(hist) || hist.length < 2) return null;
+  let start = 0;
+  for (let i = hist.length - 1; i > 0; i--) if (hist[i][1] > hist[i - 1][1]) { start = i; break; }
+  const seg = hist.slice(start);
+  const [t0, p0] = seg[0], [t1, p1] = seg[seg.length - 1];
+  const hours = (t1 - t0) / 3600000;
+  if (hours < 0.5 || p0 < p1 + 3 || now - t1 > 6 * 3600000) return null;
+  return p1 / ((p0 - p1) / hours);
+}
+
+export function etaText(hours) {
+  if (hours == null) return '';
+  return hours >= 1.5 ? `noch etwa ${Math.round(hours)} Std.` : `noch etwa ${Math.max(10, Math.round((hours * 60) / 10) * 10)} Min.`;
+}
 
 export function deviceList() {
   const all = [...store.devices.values()];

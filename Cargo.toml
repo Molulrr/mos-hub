@@ -18,6 +18,9 @@ mos-drv-atk = { path = "crates/drv-atk" }
 mos-drv-a50 = { path = "crates/drv-a50" }
 mos-drv-via = { path = "crates/drv-via" }
 mos-drv-mock = { path = "crates/drv-mock" }
+mos-drv-ds = { path = "crates/drv-ds" }
+mos-drv-win = { path = "crates/drv-win" }
+mos-win = { path = "crates/win" }
 
 [profile.release]
 opt-level = "s"
