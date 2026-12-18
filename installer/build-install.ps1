@@ -1,5 +1,7 @@
 ﻿# MoS Hub bauen, installieren und starten.
 # Wird von "MoS Hub installieren.cmd" aufgerufen. Fortschritt steht in install.log.
+# Mit -Background (vom Hintergrund-Dienst): kein Warten auf Tastendruck, App startet unsichtbar im Tray.
+param([switch]$Background)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -25,9 +27,11 @@ function Run($cmdline) {
 function Fail($text) {
     Log "FEHLER: $text"
     Set-Content -Path $status -Value "FEHLER: $text" -Encoding UTF8
-    Write-Host ''
-    Write-Host 'Fenster mit einer Taste schließen.' -ForegroundColor Yellow
-    [void][System.Console]::ReadKey($true)
+    if (-not $Background) {
+        Write-Host ''
+        Write-Host 'Fenster mit einer Taste schließen.' -ForegroundColor Yellow
+        [void][System.Console]::ReadKey($true)
+    }
     exit 1
 }
 
@@ -85,9 +89,9 @@ $dir = Join-Path $env:LOCALAPPDATA 'MoS Hub'
 $exe = Get-ChildItem -Path $dir -Filter '*.exe' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike 'uninstall*' } | Select-Object -First 1
 if (-not $exe) { Fail "App nicht in $dir gefunden" }
 Log "Starte $($exe.FullName)"
-Start-Process -FilePath $exe.FullName
+if ($Background) { Start-Process -FilePath $exe.FullName -ArgumentList '--minimized' } else { Start-Process -FilePath $exe.FullName }
 
 Set-Content -Path $status -Value "FERTIG: $($exe.FullName)" -Encoding UTF8
 Log ''
 Log 'FERTIG. MoS Hub ist installiert und gestartet.'
-Start-Sleep -Seconds 4
+if (-not $Background) { Start-Sleep -Seconds 4 }

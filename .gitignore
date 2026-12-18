@@ -4,3 +4,5 @@ app/gen/
 *.log
 install-status.txt
 *.key
+build-request.txt
+build-watcher.txt
