@@ -1,0 +1,12 @@
+[package]
+name = "mos-drv-mock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mos-core.workspace = true
+mos-drv-atk.workspace = true
+mos-drv-a50.workspace = true
+mos-drv-via.workspace = true
+serde_json.workspace = true

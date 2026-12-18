@@ -1,0 +1,11 @@
+[package]
+name = "mos-drv-atk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mos-core.workspace = true
+mos-hid.workspace = true
+serde_json.workspace = true
+log.workspace = true

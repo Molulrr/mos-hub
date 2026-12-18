@@ -1,0 +1,78 @@
+# Baut den Windows-Installer. Bei einem Tag v* entsteht ein GitHub-Release mit
+# Installer, Signatur und latest.json – daraus holt sich MoS Hub seine Updates.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["site/**", "*.md", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tauri-CLI installieren
+        run: npm install --no-audit --no-fund
+
+      - name: Tests (Protokolle, Profile)
+        run: cargo test --workspace --exclude mos-hub
+
+      - name: Signierschlüssel vorhanden?
+        id: sign
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "args=" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secret TAURI_SIGNING_PRIVATE_KEY fehlt. Der Installer entsteht, aber ohne Auto-Update-Dateien."
+            echo "args=--config app/tauri.no-updater.conf.json" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Release-Notizen lesen
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<NOTES_EOF"
+            cat RELEASE_NOTES.md
+            echo "NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Installer bauen (bei Tags als Release veröffentlichen)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          args: ${{ steps.sign.outputs.args }}
+          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+          releaseName: "MoS Hub __VERSION__"
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+
+      - name: Installer als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoS-Hub-Installer
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error

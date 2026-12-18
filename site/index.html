@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoS Hub – Maus, Headset und Tastatur in einer App</title>
+<meta name="description" content="MoS Hub ist eine leichte Windows-App für Maus, Headset und Tastatur. Sie ersetzt Logitech G HUB und ATK HUB und aktualisiert sich selbst.">
+<meta name="theme-color" content="#08090B">
+<meta property="og:title" content="MoS Hub">
+<meta property="og:description" content="Maus, Headset und Tastatur in einer App. Für Windows.">
+<meta property="og:image" content="assets/icon-180.png">
+<link rel="icon" href="assets/icon-64.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="wordmark" href="#" aria-label="MoS Hub, nach oben">MoS<i>·</i>Hub</a>
+  <nav aria-label="Seiten">
+    <a href="#geraete">Geräte</a>
+    <a href="#funktionen">Funktionen</a>
+    <a href="#neu">Neu</a>
+    <a href="https://github.com/Molulrr/mos-hub">GitHub</a>
+  </nav>
+  <a class="btn sm primary js-download" href="https://github.com/Molulrr/mos-hub/releases/latest">Download</a>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot"></span> Für Windows 10 und 11 · 64-Bit</p>
+      <h1>Maus, Headset und Tastatur. <em>Eine App.</em></h1>
+      <p class="lede">MoS Hub ersetzt Logitech G HUB und ATK HUB. Ein Installer von rund 3 MB, kein Konto, keine Werbung. Die App läuft leise im Tray und hält sich selbst aktuell.</p>
+      <div class="cta">
+        <a class="btn primary js-download" href="https://github.com/Molulrr/mos-hub/releases/latest">
+          <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="js-dl-label">Herunterladen</span>
+        </a>
+        <a class="btn ghost" href="https://github.com/Molulrr/mos-hub/releases">Alle Versionen</a>
+      </div>
+      <p class="meta js-meta">Neueste Version wird geladen …</p>
+    </div>
+
+    <div class="stage" id="geraete" aria-label="Geräte">
+      <div class="spot" aria-hidden="true"></div>
+      <figure class="product is-active" data-dev="headset"><img src="assets/head.webp" alt="ASTRO A50 Gen 5" width="1100" height="959"></figure>
+      <figure class="product" data-dev="mouse"><img src="assets/mouse.webp" alt="VXE R1 Pro Max" width="512" height="960"></figure>
+      <figure class="product wide" data-dev="keyboard"><img src="assets/keyboard.webp" alt="CIDOO QK61 V2" width="1600" height="623"></figure>
+      <div class="floor" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="devices" aria-label="Unterstützte Geräte">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-dev="headset"><b>ASTRO A50</b><span>Headset · Gen 5</span></button>
+      <button role="tab" aria-selected="false" data-dev="mouse"><b>VXE R1 Pro Max</b><span>Maus · 2,4 GHz</span></button>
+      <button role="tab" aria-selected="false" data-dev="keyboard"><b>CIDOO QK61 V2</b><span>Tastatur · VIA</span></button>
+    </div>
+    <div class="panel" data-dev="headset">
+      <div><h3>Liest</h3><p>Akku und Ladestand, ChatMix, Lautstärke</p></div>
+      <div><h3>Stellt ein</h3><p>Equalizer mit 10 Bändern und Presets, Sidetone, Noise Gate, LED, Lautstärke</p></div>
+      <div><h3>Stand</h3><p><span class="chip ok">Erkannt und gelesen</span> Schreiben ist gebaut, der Hardware-Test läuft.</p></div>
+    </div>
+    <div class="panel" data-dev="mouse" hidden>
+      <div><h3>Liest</h3><p>Akku, Polling-Rate, DPI-Stufen mit Farben, Sensor-Optionen</p></div>
+      <div><h3>Stellt ein</h3><p>DPI, Polling bis 4000 Hz, Motion Sync, Debounce, Angle Snap, Ripple</p></div>
+      <div><h3>Stand</h3><p><span class="chip ok">Erkannt und gelesen</span> Schreiben ist vorsichtshalber aus, bis die Werte geprüft sind.</p></div>
+    </div>
+    <div class="panel" data-dev="keyboard" hidden>
+      <div><h3>Liest</h3><p>Licht (Effekt, Helligkeit, Farbe), Belegung aller Ebenen, Makros</p></div>
+      <div><h3>Stellt ein</h3><p>Lichteffekte, Tastenbelegung, Makros über das VIA-Protokoll</p></div>
+      <div><h3>Stand</h3><p><span class="chip ok">Erkannt und gelesen</span> Schreiben ist vorsichtshalber aus, bis die Belegung geprüft ist.</p></div>
+    </div>
+  </section>
+
+  <section class="features" id="funktionen">
+    <h2>Alles, was du täglich brauchst. Nicht mehr.</h2>
+    <div class="grid">
+      <article><span class="k">01</span><h3>Profile pro Spiel</h3><p>Startest du Valorant, wechseln DPI, Polling und Equalizer von selbst. Nach dem Spiel geht es zurück.</p></article>
+      <article><span class="k">02</span><h3>Overlay mit Alt+O</h3><p>Akku und aktives Profil über dem Spiel, im randlosen Vollbild ohne Alt+Tab.</p></article>
+      <article><span class="k">03</span><h3>Akku-Hinweis</h3><p>Eine Windows-Meldung, bevor Maus oder Headset mitten in der Runde ausgehen.</p></article>
+      <article><span class="k">04</span><h3>Auto-Update</h3><p>MoS Hub sieht selbst auf GitHub nach. Ein Klick, die neue Version installiert sich und startet neu.</p></article>
+      <article><span class="k">05</span><h3>Leicht</h3><p>Rust und Tauri statt Electron. Kein Hintergrunddienst, kein Konto, keine Telemetrie.</p></article>
+      <article><span class="k">06</span><h3>Diagnose</h3><p>Ein Bericht mit allen HID-Schnittstellen, falls ein Gerät nicht erkannt wird.</p></article>
+    </div>
+  </section>
+
+  <section class="news" id="neu">
+    <div class="news-head">
+      <h2>Was ist neu</h2>
+      <a href="https://github.com/Molulrr/mos-hub/releases">Alle Releases</a>
+    </div>
+    <div class="releases js-releases"><p class="muted">Wird geladen …</p></div>
+  </section>
+
+  <section class="install">
+    <h2>Installieren</h2>
+    <ol>
+      <li><b>Installer laden</b><span>Die Datei heißt <code class="js-file">MoS Hub_…_x64-setup.exe</code>.</span></li>
+      <li><b>Starten</b><span>Windows zeigt eventuell „Der Computer wurde durch Windows geschützt“, weil der Installer kein gekauftes Zertifikat hat. Dann <i>Weitere Informationen</i> und <i>Trotzdem ausführen</i>.</span></li>
+      <li><b>Fertig</b><span>MoS Hub installiert sich ohne Adminrechte für dein Benutzerkonto. Updates kommen danach von selbst.</span></li>
+    </ol>
+    <p class="note">G HUB und ATK HUB vorher beenden, sonst sprechen zwei Programme gleichzeitig mit den Geräten.</p>
+  </section>
+</main>
+
+<footer>
+  <span class="wordmark small">MoS<i>·</i>Hub</span>
+  <span>Gebaut von Mo mit Rust und Tauri.</span>
+  <a href="https://github.com/Molulrr/mos-hub">Quellcode</a>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

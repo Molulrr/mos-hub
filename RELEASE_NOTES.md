@@ -1,0 +1,3 @@
+- Auto-Update: MoS Hub sucht beim Start und alle 6 Stunden nach einer neuen Version und installiert sie auf Klick (signiert, Neustart automatisch).
+- Neuer Installer im Look der App.
+- Download-Seite auf GitHub.
